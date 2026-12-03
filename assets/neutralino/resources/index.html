@@ -395,13 +395,58 @@
     petImg.style.left = (L.petX / d) + 'px'
     petImg.style.top = (L.petY / d) + 'px'
   }
+  let layoutQueue = null
+  let layoutRunning = false
+  function validGeom(g) {
+    return !!g && [g.ww, g.wh, g.wx, g.wy, g.petX, g.petY].every((v) => Number.isFinite(v)) && g.ww > 0 && g.wh > 0
+  }
   function pushLayout(g) {
+    if (!validGeom(g)) {
+      chatW = CHAT_W
+      chatH = CHAT_H
+      chatTopShift = 0
+      g = computeLayout(chatOpen)
+    }
     L = g
     petAnchor = { x: g.wx + g.petX, y: g.wy + g.petY }
-    try { Neutralino.window.setSize({ width: g.ww, height: g.wh }).catch(() => {}) } catch (e) {}
-    try { Neutralino.window.move(g.wx, g.wy).catch(() => {}) } catch (e) {}
+    layoutQueue = g
+    if (!layoutRunning) drainLayout()
     window.setTimeout(applyLayout, 50)
   }
+  async function drainLayout() {
+    layoutRunning = true
+    try {
+      while (layoutQueue) {
+        const g = layoutQueue
+        layoutQueue = null
+        try {
+          await Promise.race([Neutralino.window.setSize({ width: g.ww, height: g.wh }), new Promise((r) => window.setTimeout(r, 900))])
+        } catch (e) {}
+        try {
+          await Promise.race([Neutralino.window.move(g.wx, g.wy), new Promise((r) => window.setTimeout(r, 900))])
+        } catch (e) {}
+      }
+    } finally {
+      layoutRunning = false
+    }
+    window.setTimeout(() => { void checkWindow() }, 380)
+  }
+  let healing = false
+  let layoutReady = false
+  async function checkWindow() {
+    if (!layoutReady || collapsed || dragging || chatResize || layoutRunning || healing) return
+    healing = true
+    try {
+      const pair = await Promise.all([Neutralino.window.getSize(), Neutralino.window.getPosition()])
+      const s = pair[0], p = pair[1]
+      const bad = Math.abs(s.width - L.ww) > 2 || Math.abs(s.height - L.wh) > 2 || Math.abs(p.x - L.wx) > 2 || Math.abs(p.y - L.wy) > 2
+      if (bad) {
+        pushLayout(computeLayout(chatOpen))
+      }
+    } catch (e) {} finally { healing = false }
+  }
+  window.setInterval(() => { void checkWindow() }, 2000)
+  window.addEventListener('resize', () => { window.setTimeout(() => { void checkWindow() }, 150) })
   function applyScale(next, opts) {
     scale = clamp(Math.round(next * 4) / 4, 0.5, 2)
     pushLayout(computeLayout(chatOpen))
@@ -1025,6 +1070,8 @@
     sendChat()
   })
   $('chat-close').addEventListener('click', closeChat)
+  const chatHeadEl = document.getElementById('chat-head')
+  if (chatHeadEl) chatHeadEl.addEventListener('dblclick', (e) => { if (e.target && e.target.closest && e.target.closest('.hbtn')) return; closeChat() })
   $('chat-reset').addEventListener('click', () => {
     try { Neutralino.events.broadcast('pet.newSession', {}) } catch (e) {}
     addSys('新开了一个会话')
@@ -1220,6 +1267,7 @@
     try { Neutralino.window.setSize({ width: g.ww, height: g.wh }).catch(() => {}) } catch (e) {}
     // 存档位置可能已经被收起的圆拖到屏幕边缘；展开后要夹回可见区域并写回。
     try { Neutralino.window.move(g.wx, g.wy).catch(() => {}) } catch (e) {}
+    layoutReady = true
     if (Number.isFinite(d.x) && Number.isFinite(d.y) && (g.wx !== Math.round(d.x) || g.wy !== Math.round(d.y))) {
       try { Neutralino.events.broadcast('pet.drag', { x: petAnchor.x, y: petAnchor.y }) } catch (e) {}
     }

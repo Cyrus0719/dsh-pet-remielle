@@ -129,6 +129,11 @@ The conversation itself lives in the DSH session (chat.json is only a transcript
 
 To use another pet, drop the same structure into `assets/pets/<id>/` (a `pet.json` plus transparent animated WebPs) and change `petId` in `cordis.patch.yml`. You can also place it in `%USERPROFILE%\.dsh\desktop-pet\pets\<id>\` — the user directory wins over the bundled one.
 
+## What's new in 1.4.1
+
+- Fixed: opening the chat card could leave the window at pet size, clipping the card and making Remielle impossible to click or drag. The window size and position are now verified every 2 seconds and re-applied when they drift, and window operations are serialized so quick open/close cannot race.
+- Double-click the chat card header to close it, so you can always get back to the pet even if the window is misbehaving.
+
 ## What's new in 1.4.0
 
 - Replies render as Markdown: headings, bold, italics, strikethrough, inline code, code blocks, ordered / unordered lists, quotes, links, images and tables; streaming replies are typeset live and older turns are re-rendered too.
