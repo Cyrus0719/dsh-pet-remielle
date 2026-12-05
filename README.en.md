@@ -129,6 +129,11 @@ The conversation itself lives in the DSH session (chat.json is only a transcript
 
 To use another pet, drop the same structure into `assets/pets/<id>/` (a `pet.json` plus transparent animated WebPs) and change `petId` in `cordis.patch.yml`. You can also place it in `%USERPROFILE%\.dsh\desktop-pet\pets\<id>\` — the user directory wins over the bundled one.
 
+## What's new in 1.4.2
+
+- Fix: after the machine sleeps or after a long session the webview and the window process can stop answering window calls — the pet won't move, opening the chat leaves the window at pet size and the card covers her. The host now pings the window every 4 seconds and rebuilds it after 15 seconds of silence, so a wedged window heals itself within half a minute.
+- The frontend window watchdog now times out each call instead of getting stuck forever, and a drag or resize state self-resets after 8 seconds.
+
 ## What's new in 1.4.1
 
 - Fixed: opening the chat card could leave the window at pet size, clipping the card and making Remielle impossible to click or drag. The window size and position are now verified every 2 seconds and re-applied when they drift, and window operations are serialized so quick open/close cannot race.

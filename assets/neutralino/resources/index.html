@@ -433,19 +433,36 @@
   }
   let healing = false
   let layoutReady = false
+  // Neutralino 的 window.* IPC 偶尔会整体挂起、永不 resolve；每次调用都要有自己的超时，
+  // 否则看门狗会卡在 healing=true 上再也不会自愈。
+  function ipcRace(promise, ms) {
+    return Promise.race([
+      Promise.resolve(promise).catch(() => null),
+      new Promise((resolve) => window.setTimeout(() => resolve(null), ms || 1200))
+    ])
+  }
   async function checkWindow() {
     if (!layoutReady || collapsed || dragging || chatResize || layoutRunning || healing) return
     healing = true
     try {
-      const pair = await Promise.all([Neutralino.window.getSize(), Neutralino.window.getPosition()])
+      const pair = await Promise.all([ipcRace(Neutralino.window.getSize(), 1200), ipcRace(Neutralino.window.getPosition(), 1200)])
       const s = pair[0], p = pair[1]
+      if (!s || !p) return
       const bad = Math.abs(s.width - L.ww) > 2 || Math.abs(s.height - L.wh) > 2 || Math.abs(p.x - L.wx) > 2 || Math.abs(p.y - L.wy) > 2
       if (bad) {
         pushLayout(computeLayout(chatOpen))
       }
     } catch (e) {} finally { healing = false }
   }
-  window.setInterval(() => { void checkWindow() }, 2000)
+  let dragStartedAt = 0
+  let chatResizeStartedAt = 0
+  window.setInterval(() => {
+    // 指针抬起事件丢了会让 dragging/chatResize 永远为 true，看门狗从此不再工作。
+    const now = Date.now()
+    if (dragging && dragStartedAt && now - dragStartedAt > 8000) { dragging = false; dragStart = null; dragStartedAt = 0 }
+    if (chatResize && chatResizeStartedAt && now - chatResizeStartedAt > 8000) endChatResize(false)
+    void checkWindow()
+  }, 2000)
   window.addEventListener('resize', () => { window.setTimeout(() => { void checkWindow() }, 150) })
   function applyScale(next, opts) {
     scale = clamp(Math.round(next * 4) / 4, 0.5, 2)
@@ -509,6 +526,7 @@
     if (e.button !== 0) return
     hideMenu()
     dragging = true
+    dragStartedAt = Date.now()
     dragStart = { px: e.screenX, py: e.screenY, ax: petAnchor.x, ay: petAnchor.y, moved: false }
     try { canvas.setPointerCapture(e.pointerId) } catch (err) {}
   })
@@ -537,6 +555,7 @@
   function endDrag(cancelled) {
     if (!dragging) return
     dragging = false
+    dragStartedAt = 0
     const moved = dragStart ? dragStart.moved : false
     dragStart = null
     if (cancelled) return
@@ -1037,6 +1056,7 @@
     e.preventDefault()
     e.stopPropagation()
     chatResize = { px: e.screenX, py: e.screenY, w: chatW, h: chatH, side: L.side === 'left' ? 'left' : 'right', top: L.wy + L.chatY }
+    chatResizeStartedAt = Date.now()
     try { chatResizeEl.setPointerCapture(e.pointerId) } catch (err) {}
   })
   chatResizeEl.addEventListener('pointermove', (e) => {
@@ -1058,6 +1078,7 @@
   function endChatResize(persist) {
     if (!chatResize) return
     chatResize = null
+    chatResizeStartedAt = 0
     if (persist) {
       try { Neutralino.events.broadcast('pet.saveChatSize', { width: Math.round(chatW), height: Math.round(chatH) }) } catch (e) {}
     }
@@ -1283,6 +1304,10 @@
   })
   function announceReady() { Neutralino.events.broadcast('pet.frontendReady', { t: Date.now() }) }
   Neutralino.events.on('pet.handshakeQuery', announceReady)
+  // 宿主心跳：IPC 通道一旦死掉就收不到 pet.ping，宿主会重建窗口。
+  Neutralino.events.on('pet.ping', () => {
+    try { Neutralino.events.broadcast('pet.pong', { t: Date.now() }) } catch (e) {}
+  })
   announceReady()
   window.addEventListener('resize', () => { applyLayout() })
   refreshSubtitle()
