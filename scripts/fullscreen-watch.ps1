@@ -16,7 +16,22 @@ public class PetWin {
 Add-Type -TypeDefinition $src | Out-Null
 [PetWin]::SetProcessDPIAware() | Out-Null
 $skip = @('Neutralinojs_webview', 'Progman', 'WorkerW', 'Shell_TrayWnd', 'Windows.UI.Core.CoreWindow')
+# Keep stdout compatible with the host's 0/1 fullscreen protocol.
+$guard = $null
+try {
+  Add-Type -Path (Join-Path $PSScriptRoot 'input-guard.cs') -ErrorAction Stop
+  $binary = Join-Path (Split-Path $PSScriptRoot -Parent) 'runtime\neutralino-win_x64.exe'
+  $guard = [PetInputGuard]::new($binary)
+} catch {
+  [Console]::Out.WriteLine('guard unavailable')
+}
 while ($true) {
+  if ($null -ne $guard) {
+    try {
+      $change = $guard.Tick()
+      if ($change) { [Console]::Out.WriteLine("guard $change") }
+    } catch { [Console]::Out.WriteLine('guard error') }
+  }
   $full = 0
   $h = [PetWin]::GetForegroundWindow()
   if ($h -ne [IntPtr]::Zero) {

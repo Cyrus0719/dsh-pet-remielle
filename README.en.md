@@ -129,6 +129,13 @@ The conversation itself lives in the DSH session (chat.json is only a transcript
 
 To use another pet, drop the same structure into `assets/pets/<id>/` (a `pet.json` plus transparent animated WebPs) and change `petId` in `cordis.patch.yml`. You can also place it in `%USERPROFILE%\.dsh\desktop-pet\pets\<id>\` — the user directory wins over the bundled one.
 
+## What's new in 1.5.0
+
+- On Windows, a hidden system menu could block taskbar clicks and Alt+Tab. The borderless pet now uses its own context menu exclusively. The fullscreen watcher checks every 1.2 seconds and cancels a captured system menu after two consecutive detections with no mouse button held.
+- Losing focus or cancelling a drag releases pointer capture and ends the host drag animation.
+- Updated session handling for DSH 0.3.0-rc.4. New sessions must confirm `workspace-write` before receiving tasks. Existing sessions retain their permissions.
+- Reload the plugin or restart DSH after upgrading. The Windows guard targets the bundled Neutralino runtime.
+
 ## What's new in 1.4.2
 
 - Fix: after the machine sleeps or after a long session the webview and the window process can stop answering window calls — the pet won't move, opening the chat leaves the window at pet size and the card covers her. The host now pings the window every 4 seconds and rebuilds it after 15 seconds of silence, so a wedged window heals itself within half a minute.

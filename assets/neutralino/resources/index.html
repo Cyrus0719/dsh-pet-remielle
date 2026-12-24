@@ -459,7 +459,7 @@
   window.setInterval(() => {
     // 指针抬起事件丢了会让 dragging/chatResize 永远为 true，看门狗从此不再工作。
     const now = Date.now()
-    if (dragging && dragStartedAt && now - dragStartedAt > 8000) { dragging = false; dragStart = null; dragStartedAt = 0 }
+    if (dragging && dragStartedAt && now - dragStartedAt > 8000) endDrag(true)
     if (chatResize && chatResizeStartedAt && now - chatResizeStartedAt > 8000) endChatResize(false)
     void checkWindow()
   }, 2000)
@@ -527,7 +527,7 @@
     hideMenu()
     dragging = true
     dragStartedAt = Date.now()
-    dragStart = { px: e.screenX, py: e.screenY, ax: petAnchor.x, ay: petAnchor.y, moved: false }
+    dragStart = { pointerId: e.pointerId, px: e.screenX, py: e.screenY, ax: petAnchor.x, ay: petAnchor.y, moved: false }
     try { canvas.setPointerCapture(e.pointerId) } catch (err) {}
   })
   canvas.addEventListener('pointermove', (e) => {
@@ -557,9 +557,11 @@
     dragging = false
     dragStartedAt = 0
     const moved = dragStart ? dragStart.moved : false
+    const pointerId = dragStart.pointerId
     dragStart = null
-    if (cancelled) return
+    try { canvas.releasePointerCapture(pointerId) } catch {}
     try { Neutralino.events.broadcast('pet.dragEnd', {}) } catch (e) {}
+    if (cancelled) return
     if (moved) {
       if (chatOpen) anchorBefore = { x: petAnchor.x, y: petAnchor.y }
       try { Neutralino.events.broadcast('pet.drag', { x: petAnchor.x, y: petAnchor.y }) } catch (e) {}
@@ -1055,7 +1057,7 @@
     if (e.button !== 0 || !chatOpen) return
     e.preventDefault()
     e.stopPropagation()
-    chatResize = { px: e.screenX, py: e.screenY, w: chatW, h: chatH, side: L.side === 'left' ? 'left' : 'right', top: L.wy + L.chatY }
+    chatResize = { pointerId: e.pointerId, px: e.screenX, py: e.screenY, w: chatW, h: chatH, side: L.side === 'left' ? 'left' : 'right', top: L.wy + L.chatY }
     chatResizeStartedAt = Date.now()
     try { chatResizeEl.setPointerCapture(e.pointerId) } catch (err) {}
   })
@@ -1077,7 +1079,9 @@
   })
   function endChatResize(persist) {
     if (!chatResize) return
+    const pointerId = chatResize.pointerId
     chatResize = null
+    try { chatResizeEl.releasePointerCapture(pointerId) } catch {}
     chatResizeStartedAt = 0
     if (persist) {
       try { Neutralino.events.broadcast('pet.saveChatSize', { width: Math.round(chatW), height: Math.round(chatH) }) } catch (e) {}
@@ -1144,11 +1148,17 @@
     try { Neutralino.events.broadcast('pet.drag', { x: petAnchor.x, y: petAnchor.y }) } catch (e) {}
   }
   let badgeDrag = null
+  window.addEventListener('blur', () => {
+    endDrag(true)
+    endChatResize(false)
+    endBadgeDrag(false)
+    hideMenu()
+  })
   badge.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return
     e.preventDefault()
     hideMenu()
-    badgeDrag = { px: e.screenX, py: e.screenY, ax: petAnchor.x, ay: petAnchor.y, moved: false }
+    badgeDrag = { pointerId: e.pointerId, px: e.screenX, py: e.screenY, ax: petAnchor.x, ay: petAnchor.y, moved: false }
     badge.style.cursor = 'grabbing'
     try { badge.setPointerCapture(e.pointerId) } catch (err) {}
   })
@@ -1174,7 +1184,9 @@
   function endBadgeDrag(expand) {
     if (!badgeDrag) return
     const moved = badgeDrag.moved
+    const pointerId = badgeDrag.pointerId
     badgeDrag = null
+    try { badge.releasePointerCapture(pointerId) } catch {}
     badge.style.cursor = 'grab'
     if (moved) {
       try { Neutralino.events.broadcast('pet.drag', { x: petAnchor.x, y: petAnchor.y }) } catch (e) {}
